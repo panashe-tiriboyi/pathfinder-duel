@@ -171,64 +171,96 @@ const Index = () => {
 
     setDirection2(cpuDirection);
 
-    // Check collisions
-    const checkCollision = (head, snake, otherSnake) => {
-      // Wall collision
-      if (head.x < 0 || head.x >= GRID_WIDTH || head.y < 0 || head.y >= GRID_HEIGHT) {
-        return true;
-      }
-      // Self collision (skip tail since it will move away)
-      // Only check against body segments, not the last tail segment
-      const bodyWithoutTail = snake.slice(0, -1);
-      if (bodyWithoutTail.some(seg => seg.x === head.x && seg.y === head.y)) {
-        return true;
-      }
-      // Other snake collision
-      if (otherSnake.some(seg => seg.x === head.x && seg.y === head.y)) {
-        return true;
-      }
-      return false;
-    };
+    // Check wall collisions first
+    const hitWall1 = newHead1.x < 0 || newHead1.x >= GRID_WIDTH || 
+                     newHead1.y < 0 || newHead1.y >= GRID_HEIGHT;
+    const hitWall2 = newHead2.x < 0 || newHead2.x >= GRID_WIDTH || 
+                     newHead2.y < 0 || newHead2.y >= GRID_HEIGHT;
 
-    const collision1 = checkCollision(newHead1, snake1, snake2);
-    const collision2 = checkCollision(newHead2, snake2, snake1);
-
-    if (collision1 || collision2) {
+    if (hitWall1 || hitWall2) {
       setGameState('gameover');
       
-      if (collision1 && collision2) {
-        toast.error('Both players crashed! It\'s a tie!');
-      } else if (collision1) {
-        toast.error('Player 1 crashed! CPU wins!');
+      if (hitWall1 && hitWall2) {
+        toast.error('Both players hit walls! It\'s a tie!');
+      } else if (hitWall1) {
+        toast.error('Player 1 hit the wall! CPU wins!');
       } else {
-        toast.success('CPU crashed! Player 1 wins!');
+        toast.success('CPU hit the wall! Player 1 wins!');
       }
       
       return;
     }
 
-    // Update snakes
+    // Check if food will be eaten (needed for collision logic)
+    const willEat1 = newHead1.x === food.x && newHead1.y === food.y;
+    const willEat2 = newHead2.x === food.x && newHead2.y === food.y;
+
+    // Check self-collision (exclude tail unless eating food)
+    // If not eating, tail will move away, so we can't hit it
+    const checkSelfCollision = (head, snake, willEat) => {
+      // If eating food, check entire body. If not, exclude tail (it will move)
+      const bodyToCheck = willEat ? snake : snake.slice(0, -1);
+      return bodyToCheck.some(seg => seg.x === head.x && seg.y === head.y);
+    };
+
+    const hitSelf1 = checkSelfCollision(newHead1, snake1, willEat1);
+    const hitSelf2 = checkSelfCollision(newHead2, snake2, willEat2);
+
+    if (hitSelf1 || hitSelf2) {
+      setGameState('gameover');
+      
+      if (hitSelf1 && hitSelf2) {
+        toast.error('Both players hit themselves! It\'s a tie!');
+      } else if (hitSelf1) {
+        toast.error('Player 1 hit itself! CPU wins!');
+      } else {
+        toast.success('CPU hit itself! Player 1 wins!');
+      }
+      
+      return;
+    }
+
+    // Check opponent collision
+    const hitOpponent1 = snake2.some(seg => seg.x === newHead1.x && seg.y === newHead1.y);
+    const hitOpponent2 = snake1.some(seg => seg.x === newHead2.x && seg.y === newHead2.y);
+
+    if (hitOpponent1 || hitOpponent2) {
+      setGameState('gameover');
+      
+      if (hitOpponent1 && hitOpponent2) {
+        toast.error('Head-to-head collision! It\'s a tie!');
+      } else if (hitOpponent1) {
+        toast.error('Player 1 hit CPU! CPU wins!');
+      } else {
+        toast.success('CPU hit Player 1! Player 1 wins!');
+      }
+      
+      return;
+    }
+
+    // No collisions - update snakes
     const newSnake1 = [newHead1, ...snake1];
     const newSnake2 = [newHead2, ...snake2];
 
-    // Check food collision
-    const ate1 = newHead1.x === food.x && newHead1.y === food.y;
-    const ate2 = newHead2.x === food.x && newHead2.y === food.y;
-
-    if (ate1) {
+    // Handle food and growth
+    if (willEat1) {
       setScore1(s => s + 1);
       toast.success('Player 1 scored!');
       setFood(generateFood());
+      // Snake grows - don't remove tail
     } else {
-      newSnake1.pop();
+      newSnake1.pop(); // Remove tail
     }
 
-    if (ate2) {
+    if (willEat2) {
       setScore2(s => s + 1);
       toast.info('CPU scored!');
-      setFood(generateFood());
+      if (!willEat1) { // Only generate new food if not already done
+        setFood(generateFood());
+      }
+      // Snake grows - don't remove tail
     } else {
-      newSnake2.pop();
+      newSnake2.pop(); // Remove tail
     }
 
     setSnake1(newSnake1);
