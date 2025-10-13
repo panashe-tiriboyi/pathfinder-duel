@@ -177,8 +177,10 @@ const Index = () => {
       if (head.x < 0 || head.x >= GRID_WIDTH || head.y < 0 || head.y >= GRID_HEIGHT) {
         return true;
       }
-      // Self collision
-      if (snake.some(seg => seg.x === head.x && seg.y === head.y)) {
+      // Self collision (skip tail since it will move away)
+      // Only check against body segments, not the last tail segment
+      const bodyWithoutTail = snake.slice(0, -1);
+      if (bodyWithoutTail.some(seg => seg.x === head.x && seg.y === head.y)) {
         return true;
       }
       // Other snake collision
