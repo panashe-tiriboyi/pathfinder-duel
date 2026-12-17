@@ -4,6 +4,7 @@ import { Controls } from '../components/Controls';
 import { StatsPanel } from '../components/StatsPanel';
 import { Graph } from '../game/graph';
 import { Agent } from '../game/agent';
+import { planNextDirection } from '../game/aiEngine';
 import { toast } from 'sonner';
 
 const GRID_WIDTH = 30;
@@ -28,6 +29,7 @@ const Index = () => {
   const [player2Stats, setPlayer2Stats] = useState({});
 
   const graphRef = useRef(new Graph(GRID_WIDTH, GRID_HEIGHT));
+  const agent1Ref = useRef(new Agent(player1Algorithm));
   const agent2Ref = useRef(new Agent(player2Algorithm));
   const gameLoopRef = useRef(null);
 
@@ -46,130 +48,62 @@ const Index = () => {
     } while (
       attempts < maxAttempts &&
       (snake1.some(seg => seg.x === newFood.x && seg.y === newFood.y) ||
-       snake2.some(seg => seg.x === newFood.x && seg.y === newFood.y))
+        snake2.some(seg => seg.x === newFood.x && seg.y === newFood.y))
     );
 
     return newFood;
   }, [snake1, snake2]);
 
-  // Handle keyboard input for Player 1
-  useEffect(() => {
-    const handleKeyPress = (e) => {
-      if (gameState !== 'playing') return;
-
-      switch (e.key) {
-        case 'ArrowUp':
-          if (direction1.dy === 0) setDirection1({ dx: 0, dy: -1 });
-          break;
-        case 'ArrowDown':
-          if (direction1.dy === 0) setDirection1({ dx: 0, dy: 1 });
-          break;
-        case 'ArrowLeft':
-          if (direction1.dx === 0) setDirection1({ dx: -1, dy: 0 });
-          break;
-        case 'ArrowRight':
-          if (direction1.dx === 0) setDirection1({ dx: 1, dy: 0 });
-          break;
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyPress);
-    return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [gameState, direction1]);
-
-  // Update agent algorithm
-  useEffect(() => {
-    agent2Ref.current.setAlgorithm(player2Algorithm);
-    agent2Ref.current.setPlanInterval(planInterval);
-  }, [player2Algorithm, planInterval]);
-
-  // CPU planning and movement
-  const moveCPU = useCallback(() => {
+  // CPU planning and movement — uses aiEngine wrapper for safer choices
+  const moveCPU = useCallback((which = 2) => {
     const graph = graphRef.current;
-    
-    // Mark snake bodies as obstacles
-    snake1.forEach(seg => graph.addObstacle(seg.x, seg.y));
-    snake2.forEach((seg, i) => {
-      if (i > 0) graph.addObstacle(seg.x, seg.y);
+    const agent = which === 1 ? agent1Ref.current : agent2Ref.current;
+    const mySnake = which === 1 ? snake1 : snake2;
+    const otherSnake = which === 1 ? snake2 : snake1;
+
+    const { direction, result, decisionLog, safe } = planNextDirection(agent, graph, mySnake, otherSnake, food, {
+      intuitionWeight: 0.6,
+      safetyDelta: 2,
     });
 
-    const head = snake2[0];
-    
-    // Plan path to food
-    const result = agent2Ref.current.plan(
-      graph,
-      head.x,
-      head.y,
-      food.x,
-      food.y,
-      false
-    );
-
     // Update stats
-    setPlayer2Stats({
+    const stats = {
       nodesVisited: result.visitedSet?.size || 0,
       pathLength: result.path?.length || 0,
       pathCost: result.pathCost,
       planningTime: result.planningTime,
-    });
+      decisionLog,
+      safe,
+    };
+
+    if (which === 1) setPlayer1Stats(stats);
+    else setPlayer2Stats(stats);
 
     if (showVisualization) {
       setVisualization(result);
     }
 
-    // Clear obstacles for next frame
-    graph.clear();
-
-    // Determine next move
-    if (result.path && result.path.length > 1) {
-      const nextPos = result.path[1];
-      const newDirection = {
-        dx: nextPos.x - head.x,
-        dy: nextPos.y - head.y,
-      };
-      return newDirection;
-    }
-
-    // Fallback: try to move in any valid direction
-    const directions = [
-      { dx: 0, dy: -1 },
-      { dx: 1, dy: 0 },
-      { dx: 0, dy: 1 },
-      { dx: -1, dy: 0 },
-    ];
-
-    for (const dir of directions) {
-      const newX = head.x + dir.dx;
-      const newY = head.y + dir.dy;
-      
-      if (
-        newX >= 0 && newX < GRID_WIDTH &&
-        newY >= 0 && newY < GRID_HEIGHT &&
-        !snake2.some(seg => seg.x === newX && seg.y === newY)
-      ) {
-        return dir;
-      }
-    }
-
-    return direction2;
-  }, [snake1, snake2, food, direction2, showVisualization]);
+    return direction;
+  }, [snake1, snake2, food, showVisualization]);
 
   // Game loop
   const gameLoop = useCallback(() => {
-    // Move Player 1
+    // Move Player 1 (CPU)
+    const cpuDirection1 = moveCPU(1);
     const newHead1 = {
-      x: snake1[0].x + direction1.dx,
-      y: snake1[0].y + direction1.dy,
+      x: snake1[0].x + cpuDirection1.dx,
+      y: snake1[0].y + cpuDirection1.dy,
     };
 
-    // Move CPU
-    const cpuDirection = moveCPU();
+    // Move Player 2 (CPU)
+    const cpuDirection2 = moveCPU(2);
     const newHead2 = {
-      x: snake2[0].x + cpuDirection.dx,
-      y: snake2[0].y + cpuDirection.dy,
+      x: snake2[0].x + cpuDirection2.dx,
+      y: snake2[0].y + cpuDirection2.dy,
     };
 
-    setDirection2(cpuDirection);
+    setDirection1(cpuDirection1);
+    setDirection2(cpuDirection2);
 
     // Check wall collisions first
     const hitWall1 = newHead1.x < 0 || newHead1.x >= GRID_WIDTH || 
@@ -370,7 +304,7 @@ const Index = () => {
         </div>
 
         <footer className="mt-6 text-center text-sm text-muted-foreground">
-          <p>Use arrow keys to control Player 1 | CPU uses selected algorithm</p>
+          <p>Computer vs Computer mode — both players are controlled by selected algorithms</p>
         </footer>
       </div>
     </div>

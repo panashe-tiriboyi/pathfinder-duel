@@ -22,6 +22,9 @@
     "noFallthroughCasesInSwitch": false,
 
     "baseUrl": ".",
+    "typeRoots": ["./node_modules/@types"],
+    "types": ["vite/client"],
+    "ignoreDeprecations": "6.0",
     "paths": {
       "@/*": ["./src/*"]
     }

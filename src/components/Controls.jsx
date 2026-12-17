@@ -64,7 +64,7 @@ export const Controls = ({
 
       <div className="space-y-4">
         <div>
-          <Label className="text-player1">Player 1 Algorithm (You)</Label>
+          <Label className="text-player1">Player 1 Algorithm (CPU)</Label>
           <Select value={player1Algorithm} onValueChange={onPlayer1AlgorithmChange}>
             <SelectTrigger className="mt-2">
               <SelectValue />
